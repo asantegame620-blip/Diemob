@@ -5,8 +5,6 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="TShockAPI"><HintPath>libs\TShockAPI.dll</HintPath></Reference>
-    <Reference Include="OTAPI"><HintPath>libs\OTAPI.dll</HintPath></Reference>
-    <Reference Include="TerrariaServer"><HintPath>libs\TerrariaServer.dll</HintPath></Reference>
+    <PackageReference Include="TShock" Version="6.2.1" />
   </ItemGroup>
 </Project>
