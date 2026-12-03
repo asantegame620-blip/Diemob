@@ -18,7 +18,9 @@ jobs:
       - name: Descargar TShock 6.2.1
         run: |
           mkdir -p libs
-          wget -q https://github.com -O tshock.zip
+          URL=$(curl -s https://github.com | grep "browser_download_url.*linux-x64.*zip" | cut -d '"' -f 4 | head -n 1)
+          echo "Descargando desde: $URL"
+          curl -L -o tshock.zip "$URL"
           unzip -q tshock.zip -d tshock_extracted
           find tshock_extracted -name "TShockAPI.dll" -exec cp {} libs/ \;
           find tshock_extracted -name "OTAPI.dll" -exec cp {} libs/ \;
