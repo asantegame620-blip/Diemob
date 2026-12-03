@@ -16,10 +16,10 @@ jobs:
           dotnet-version: '9.0.x'
 
       - name: Compilar Plugin
-        run: dotnet build DieMob6.csproj -c Release -o salida
+        run: dotnet build -c Release -o salida
 
       - name: Subir DLL compilada
         uses: actions/upload-artifact@v4
         with:
           name: DieMob6-Plugin
-          path: salida/DieMob6.dll
+          path: salida/*.dll
