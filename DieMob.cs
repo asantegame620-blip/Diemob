@@ -1,112 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Terraria;
 using TerrariaApi.Server;
 using TShockAPI;
+using TShockAPI.DB;
 
-namespace DieMob;
-
-[ApiVersion(2, 1)]
-public class DieMobPlugin : TerrariaPlugin
+namespace DieMob6
 {
-    public override string Name => "DieMob Lite";
-    public override Version Version => new(1, 0, 0);
-    public override string Author => "Custom TShock 6";
-    public override string Description => "Elimina mobs hostiles en regiones protegidas.";
-
-    private static readonly string ConfigPath = Path.Combine(TShock.SavePath, "diemob.json");
-    private HashSet<string> _regionesActivas = new(StringComparer.OrdinalIgnoreCase);
-    private int _tickCounter = 0;
-
-    public DieMobPlugin(Main game) : base(game) { }
-
-    public override void Initialize()
+    [ApiVersion(2, 1)]
+    public class DieMobPlugin : TerrariaPlugin
     {
-        CargarConfig();
-        ServerApi.Hooks.GameUpdate.Register(this, OnGameUpdate);
-        Commands.ChatCommands.Add(new Command("diemob.admin", CmdDieMob, "diemob"));
-    }
+        public override string Name => "DieMob6";
+        public override string Author => "Custom";
+        public override string Description => "Elimina mobs dentro de regiones especificas";
+        public override Version Version => new Version(1, 0, 0);
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) ServerApi.Hooks.GameUpdate.Deregister(this, OnGameUpdate);
-        base.Dispose(disposing);
-    }
+        private string ConfigPath => Path.Combine(TShock.SavePath, "diemob_regions.json");
+        private HashSet<string> ProtectedRegions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    private void OnGameUpdate(EventArgs args)
-    {
-        if (++_tickCounter < 15) return;
-        _tickCounter = 0;
-        if (_regionesActivas.Count == 0) return;
+        public DieMobPlugin(Main game) : base(game) { }
 
-        for (int i = 0; i < Main.maxNPCs; i++)
+        public override void Initialize()
         {
-            NPC npc = Main.npc[i];
-            if (!npc.active || npc.friendly || npc.townNPC || npc.CountsAsACritter || npc.boss)
-                continue;
+            LoadRegions();
+            ServerApi.Hooks.GameUpdate.Register(this, OnUpdate);
+            Commands.ChatCommands.Add(new Command("diemob.admin", DieMobCmd, "diemob"));
+        }
 
-            int tileX = (int)(npc.Center.X / 16f);
-            int tileY = (int)(npc.Center.Y / 16f);
-
-            foreach (var reg in TShock.Regions.InAreaRegion(tileX, tileY))
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
             {
-                if (_regionesActivas.Contains(reg.Name))
+                ServerApi.Hooks.GameUpdate.Deregister(this, OnUpdate);
+            }
+            base.Dispose(disposing);
+        }
+
+        private void OnUpdate(EventArgs args)
+        {
+            if (ProtectedRegions.Count == 0) return;
+
+            for (int i = 0; i < Main.maxNPCs; i++)
+            {
+                NPC npc = Main.npc[i];
+                if (npc == null || !npc.active || npc.friendly || npc.townNPC) continue;
+
+                int tileX = (int)(npc.position.X / 16f);
+                int tileY = (int)(npc.position.Y / 16f);
+
+                foreach (string regName in ProtectedRegions)
                 {
-                    npc.active = false;
-                    npc.type = 0;
-                    NetMessage.SendData((int)PacketTypes.NpcUpdate, -1, -1, null, i);
-                    break;
+                    Region region = TShock.Regions.GetRegionByName(regName);
+                    if (region != null && region.InArea(tileX, tileY))
+                    {
+                        npc.active = false;
+                        npc.type = 0;
+                        NetMessage.SendData((int)PacketTypes.NpcUpdate, -1, -1, null, i);
+                        break;
+                    }
                 }
             }
         }
-    }
 
-    private void CmdDieMob(CommandArgs args)
-    {
-        if (args.Parameters.Count < 2)
+        private void DieMobCmd(CommandArgs args)
         {
-            args.Player.SendErrorMessage("Uso: /diemob <add|del> <nombre_region>");
-            return;
-        }
-
-        string accion = args.Parameters[0].ToLower();
-        string nombre = args.Parameters[1];
-
-        if (accion == "add")
-        {
-            if (TShock.Regions.GetRegionByName(nombre) == null)
+            if (args.Parameters.Count < 2)
             {
-                args.Player.SendErrorMessage($"La región '{nombre}' no existe.");
+                args.Player.SendErrorMessage("Uso: /diemob <add|del> <nombre_region>");
                 return;
             }
-            _regionesActivas.Add(nombre);
-            GuardarConfig();
-            args.Player.SendSuccessMessage($"Mobs bloqueados en '{nombre}'.");
-        }
-        else if (accion == "del")
-        {
-            if (_regionesActivas.Remove(nombre))
-            {
-                GuardarConfig();
-                args.Player.SendSuccessMessage($"Bloqueo quitado de '{nombre}'.");
-            }
-            else
-            {
-                args.Player.SendErrorMessage($"La región '{nombre}' no estaba en la lista.");
-            }
-        }
-    }
 
-    private void CargarConfig()
-    {
-        if (File.Exists(ConfigPath))
-        {
-            var lista = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ConfigPath));
-            if (lista != null) _regionesActivas = new HashSet<string>(lista, StringComparer.OrdinalIgnoreCase);
-        }
-    }
+            string action = args.Parameters[0].ToLower();
+            string regName = string.Join(" ", args.Parameters.Skip(1));
 
-    private void GuardarConfig()
-    {
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(_regionesActivas));
+            if (action == "add")
+            {
+                if (TShock.Regions.GetRegionByName(regName) == null)
+                {
+                    args.Player.SendErrorMessage($"La region '{regName}' no existe.");
+                    return;
+                }
+                ProtectedRegions.Add(regName);
+                SaveRegions();
+                args.Player.SendSuccessMessage($"Mobs bloqueados en la region '{regName}'.");
+            }
+            else if (action == "del")
+            {
+                if (ProtectedRegions.Remove(regName))
+                {
+                    SaveRegions();
+                    args.Player.SendSuccessMessage($"Bloqueo quitado de '{regName}'.");
+                }
+                else
+                {
+                    args.Player.SendErrorMessage($"La region '{regName}' no estaba en la lista.");
+                }
+            }
+        }
+
+        private void LoadRegions()
+        {
+            if (File.Exists(ConfigPath))
+            {
+                var list = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ConfigPath));
+                if (list != null) ProtectedRegions = new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        private void SaveRegions()
+        {
+            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(ProtectedRegions.ToList()));
+        }
     }
 }
