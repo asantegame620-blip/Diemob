@@ -18,7 +18,7 @@ jobs:
       - name: Descargar TShock 6.2.1
         run: |
           mkdir -p libs
-          URL=$(curl -s https://github.com | grep "browser_download_url.*linux-x64.*zip" | cut -d '"' -f 4 | head -n 1)
+          URL=$(curl -s https://github.com | grep -o '"browser_download_url": *"[^"]*\.zip"' | head -n 1 | cut -d '"' -f 4)
           echo "Descargando desde: $URL"
           curl -L -o tshock.zip "$URL"
           unzip -q tshock.zip -d tshock_extracted
